@@ -1,0 +1,24 @@
+{
+  "apiType": "stageMode",
+  "buildOption": {
+    "arktsVersion": "1.1",
+    "resources": {
+      "values": []
+    }
+  },
+  "buildOptionSet": [
+    {
+      "name": "release",
+      "arktsVersion": "1.1"
+    }
+  ],
+  "targets": [
+    {
+      "name": "default"
+    },
+    {
+      "name": "default",
+      "applyToProducts": ["default"]
+    }
+  ]
+}

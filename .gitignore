@@ -1,0 +1,28 @@
+# 鸿蒙构建产物
+build/
+.hvigor/
+oh_modules/
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+
+# DevEco Studio 临时
+.deveco/
+.huawei/ide/
+
+# Python (工具脚本)
+__pycache__/
+*.pyc
+*.pyo
+
+# 模拟器/真机调试
+local.properties

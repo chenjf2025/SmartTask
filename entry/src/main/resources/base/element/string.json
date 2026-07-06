@@ -1,0 +1,18 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "SmartTask entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "SmartTask main ability"
+    }
+  ],
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#FFFFFF"
+    }
+  ]
+}
