@@ -238,17 +238,76 @@ if (!parsed.success) {
 
 ---
 
+## 📱 Tonota 启发摘要 (iOS 端 meme → 鸿蒙 ToDoList)
+
+> 完整调研见 **`docs/TONOTA_INSPIRATION.md`** (12KB, 6 章).
+
+老板另外调研了 **Tonota** (Jane Wu 个人, iOS 17+ iPhone 12+, App Store 上架, 100% 端侧, MIT 依赖), 跟 FluidVoice 互补: FluidVoice 给**架构骨架**, Tonota 给**UX 细节**. 8 个核心启发:
+
+| # | Tonota 特性 | SmartTask 借鉴 |
+|---|-------------|----------------|
+| 1 | 模型下载 pause/resume/cancel + 网络错误友好 | Lite 下载 UX 必加, 跟 FluidVoice 4 件套互补 |
+| 2 | **iOS 锁屏 / Control Center / 长按 icon** | **鸿蒙独家**: 服务卡片 + 原子化服务 + 鸿蒙账号快捷登录 + HiCar 车机流转 (4 入口 vs iOS 的 3) |
+| 3 | 5 个自定义 AI 工具 (v1.8) | SmartTask v1.5: 用户预定义 prompt 模板 (5 槽对齐) |
+| 4 | 落地页 emoji + 标题 + 版本号 (v1.6/v1.7/v1.8) | SmartTask 设置页 / 落地页版本号驱动 |
+| 5 | 10 语种 auto-detect | v1.0 仅中文, v1.5 扩展 |
+| 6 | 导出 .txt + .m4a | SmartTask: PDF 周报 + JSON 备份 + 上传鸿蒙云 |
+| 7 | 100% 本地极端派隐私 | SmartTask 反过来: 灵活派, 提供云端/混合/纯端 3 模式切换 |
+| 8 | 多入口 (锁屏 + Control Center + Watch) | 鸿蒙 4 入口 (服务卡片 + 原子化 + HiCar + 账号登录) |
+
+### 关键商业决策 (老板拍板): **3 层降级 (不是 4 层)**
+
+我**实际查了鸿蒙官方 Kit 列表** (developer.huawei.com 开放能力全集): 鸿蒙**当前没有对标 Apple Foundation Models 的系统级 LLM API**. 这是**Tonota 给我们的最大反向启发** (iOS 有 0 下载兜底, 鸿蒙**没有**).
+
+老板 SmartTask 真实降级:
+
+```
+1. 云端 DeepSeek (主力, ~3s, ¥1/百万token 几乎免费)
+   ↓ 失败 / 用户关
+2. 端侧 MindSpore Lite + Qwen2.5-1.5B-Instruct (离线, ~15s, Mate 60 NPU ~8 tok/s)
+   ↓ 失败 (模型未下 / 设备 NPU 不够)
+3. NO_LLM_AVAILABLE → 整段 ASR 当 1 个 todo 标题 + UI 兜底
+   ↑ 老板后加网后, AI 自动补全方案
+```
+
+设置页"AI 处理模式" 切换: **云端 (主力) / 混合 (省流量) / 纯端侧 (极端隐私)** — 跟 FluidVoice 同思路 (灵活派), 但**没有系统级 0 下载兜底层** — 这是 SmartTask 跟 FluidVoice 唯一的结构性差距.
+
+### 路线图微调 (M4 延 3 天 = 鸿蒙独家护城河)
+
+| 原 M4 (5 天) | 调整后 M4 (8 天) | 启发来源 |
+|--------------|------------------|----------|
+| D1 任务详情 | D1 任务详情 | - |
+| D2 step 勾选 | D2 step 勾选 | - |
+| D3 历史页 | D3 历史页 | - |
+| D4 语音指令 | D4 **PDF 周报 + JSON 导出** | 启发 6 |
+| D5 上架 | D5 语音指令 | - |
+| - | **D6 服务卡片 (鸿蒙独家)** | 启发 2 |
+| - | **D7 原子化服务 (鸿蒙独家)** | 启发 2 |
+| - | **D8 隐私 3 模式切换** | 启发 7 |
+| - | D9 上架 (延后 1 天) | - |
+
+整体上线从 **4 周 → ~5 周**, 拿到 **2 个鸿蒙独家护城河** (服务卡片 + 原子化服务) + **1 个商业决策** (云/混/端 3 模式).
+
+---
+
 ## 📦 最终交付清单 (老板您现在能拿到)
 
 ```
 ~/Projects/SmartTask/
 ├── docs/
-│   ├── fluidvoice-architecture-analysis.md    (24KB, FluidVoice 8 章深度)
-│   ├── harmonyos-todolist-architecture.md     (51KB, 鸿蒙 6 模块 + 4 周路线图)
-│   └── ARCHITECTURE.md                        ← 本文件 (您正在读的执行总报告)
+│   ├── ARCHITECTURE.md                        ← 本文件 (含 Tonota 附录)
+│   ├── TONOTA_INSPIRATION.md                  (12KB, Tonota 6 章调研)
+│   ├── fluidvoice-architecture-analysis.md    (24KB, FluidVoice 8 章)
+│   └── harmonyos-todolist-architecture.md     (51KB, 鸿蒙 6 模块 - 已更新)
 ├── (已有工程, 95% 复用, 不动 TaskModel.ets)
-└── (后续按 M1-M4 排期写代码, 4 周可上架)
+└── (后续按 M1-M4 排期写代码, ~5 周可上架)
 ```
+
+**后续 3 大可借鉴对象**:
+
+1. **FluidVoice** = Mac 端"功能全面"标杆 → 给 SmartTask 架构骨架 (AppServices / Provider 抽象 / LLMClient / 模型缓存 4 件套)
+2. **Tonota** = iOS 端"极简端侧"标杆 → 给 SmartTask UX 细节 (下载 UX / 服务卡片 / 多入口 / 自定义 AI 工具)
+3. **苹果 Foundation Models** = 系统级 LLM 标杆 → 鸿蒙暂无, 老板拍板走 3 层降级 (云端 → 端侧 → 兜底)
 
 **额外建议**: 把这份 `docs/` 一起 commit 到 `~/Projects/SmartTask/` 仓库 (老板您之前的 git init + push 已就绪), 作为后续开发的 source of truth.
 

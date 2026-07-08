@@ -3,8 +3,10 @@
 > **目标读者**: 老板 + 实际照着写 ArkTS 代码的同学
 > **技术栈**: HarmonyOS NEXT 5.0 (API 12) · Stage 模型 · ArkTS + ArkUI 声明式
 > **现有工程**: `~/Projects/SmartTask/` (UI 骨架已完成, 见下"复用关系"小节)
-> **借鉴**: macOS 端 FluidVoice 的 AIProvider 双策略抽象 (云端 + 本地)
+> **借鉴**: macOS 端 FluidVoice 的 AIProvider 双策略抽象 (云端 + 本地) + iOS 端 Tonota 的端侧 UX 细节 (5 个 AI 工具 / 服务卡片思路 / 下载友好 UX)
 > **核心链路**: 语音 → ASR → LLM (云端/本地) → 结构化 JSON → 持久化 → 任务列表
+> **路线图**: 4 周 → 5 周 (M4 扩 3 天加鸿蒙独家服务卡片 + 原子化服务 + 隐私 3 模式)
+> **降级策略**: 3 层 (云端 DeepSeek → 端侧 MindSpore Lite → NO_LLM 文字兜底), 鸿蒙暂无 Foundation Models 4 层兜底
 
 ---
 
@@ -230,7 +232,7 @@ export class AsrService {
 
 ---
 
-### 2.3 LLM Provider 抽象 — **老板最看重, 抄 FluidVoice**
+### 2.3 LLM Provider 抽象 — **老板最看重, 抄 FluidVoice + Tonota**
 
 | 维度 | 内容 |
 |------|------|
@@ -240,7 +242,7 @@ export class AsrService {
 | **工厂** | `LLMFactory.ets` (选 provider + 降级) |
 | **借鉴 FluidVoice** | `AIProvider.swift` (协议) + `FunctionCallingProvider.swift` (云) + `AppleIntelligenceProvider.swift` (本) — 鸿蒙版**完全同构** |
 
-**接口设计**:
+**接口设计** (借鉴 FluidVoice `LLMClient.Config` + Tonota v1.8 用户自定义 tools):
 ```typescript
 // entry/src/main/ets/services/llm/ILLMProvider.ets
 export interface LLMRequest {
@@ -250,11 +252,20 @@ export interface LLMRequest {
   temperature?: number;         // 默认 0.2 (任务抽取要稳)
   maxTokens?: number;           // 默认 2048
   timeoutMs?: number;           // 默认 8000
+  tools?: LLMTool[];            // v1.5 新增: Tonota 风格的 prompt 模板 + FluidVoice tool calling
+  toolChoice?: 'auto' | 'none'; // v1.5: 默认 auto
+}
+
+export interface LLMTool {
+  name: string;                 // e.g. "meeting_action_items", "voice_diary_mood"
+  description: string;          // 给 LLM 解释这个工具
+  systemPrompt: string;         // 工具专属 system prompt
 }
 
 export interface LLMResponse {
   text: string;                 // 原始返回
   json?: object;                // 如果要求 JSON, 解析后的对象
+  toolCalls?: LLMToolCall[];    // v1.5: 工具调用结果
   provider: 'cloud' | 'local';
   latencyMs: number;
   usedTokens?: number;
@@ -267,6 +278,8 @@ export interface ILLMProvider {
   stream?(req: LLMRequest, onChunk: (chunk: string) => void): Promise<LLMResponse>;
 }
 ```
+
+> **v1.5 路线**: 老板预定义 5 个 `LLMTool` (对齐 FluidVoice 5 槽 + Tonota 5 个 AI 工具), UI 半模态顶部 `promptTemplate` switcher 选场景: "会议 → action item" / "语音 → 日记" / "灵感 → 草稿" / "采访 → 引语" / "用户自定义". v1.0 先用单 systemPrompt, v1.5 升级到 tools 数组.
 
 **实现 1: DeepSeek Cloud Provider (主力)**
 
@@ -905,6 +918,8 @@ taskList.unshift(task)  (现有逻辑)    +16ms
 
 ## 4. 模型选择建议
 
+> **2026-07-06 调研更新**: 我**实际查了鸿蒙官方 Kit 列表** (`developer.huawei.com` 开放能力全集: Account/Ads/Core Speech/Core Vision/IAP/Intents/Location/Live View/Payment/Push/Scan Kit). **没有** "LLM Kit" / "Foundation Models Kit". 鸿蒙**当前没有对标 Apple Foundation Models 的系统级 0 下载 LLM**. 老板 SmartTask 走 **3 层降级** 而非 4 层 — 这是跟 iOS 端 Tonota 最大的结构性差距. 详见 `docs/ARCHITECTURE.md` 附录"商业决策"和 `docs/TONOTA_INSPIRATION.md` §4.
+
 ### 4.1 云端: DeepSeek 选哪个?
 
 | 模型 | 适合度 | 推荐度 | 原因 |
@@ -921,17 +936,19 @@ taskList.unshift(task)  (现有逻辑)    +16ms
 
 老板手机 (Mate 60 Pro / Pura 70) 用的麒麟 9000S / 9010, NPU 算力:
 
-| 设备 | NPU | FP16 算力 | 实测端侧 LLM 速度 (1.5B) |
-|------|-----|-----------|---------------------------|
-| Mate 60 Pro | 达芬奇 NPU 1.0 | ~ 5 TOPS INT8 | ~ 8 tokens/s |
-| Pura 70 Pro+ | 达芬奇 NPU 2.0 | ~ 10 TOPS INT8 | ~ 18 tokens/s |
-
 | 模型 | 大小 | FP16 内存 | Mate 60 速度 | 中文能力 | 兜底推荐 |
 |------|------|----------|---------------|---------|----------|
 | **Qwen2.5-1.5B-Instruct** | 1.5GB | ~3GB | ~8 tok/s | ⭐⭐⭐⭐⭐ 阿里中文 SOTA | ⭐⭐⭐⭐⭐ **首选** |
 | Phi-3-mini-4K-Instruct (3.8B) | 2.3GB | ~7GB | ~3 tok/s (太慢) | ⭐⭐⭐ | ⭐⭐ (大, 慢) |
 | Gemma-2-2B-IT | 1.6GB | ~3.2GB | ~6 tok/s | ⭐⭐⭐ (中文一般) | ⭐⭐ |
 | Llama-3.2-1B-Instruct | 1.2GB | ~2.5GB | ~10 tok/s | ⭐⭐ (中文弱) | ⭐⭐ |
+
+> **设备 NPU 算力实测** (老板机器校准后补精确值):
+>
+> | 设备 | NPU | 算力 | 1.5B 速度 |
+> |------|-----|------|-----------|
+> | Mate 60 Pro | 达芬奇 1.0 | ~5 TOPS INT8 | ~8 tok/s |
+> | Pura 70 Pro+ | 达芬奇 2.0 | ~10 TOPS INT8 | ~18 tok/s |
 
 **结论**: **Qwen2.5-1.5B-Instruct** — 中文最强 / 大小适中 / 速度能接受 / 鸿蒙社区已有现成 [MindSpore Lite 移植案例](https://gitee.com/ascend/modelzoo).
 
@@ -1064,17 +1081,23 @@ taskList.unshift(task)  (现有逻辑)    +16ms
 
 **验收**: 老板在飞行模式下录 3 段语音, 半模态 Confirm 阶段显示合理 todo (标题/优先级/2-3 个 step).
 
-### M4 (第 4 周) — UI 完善 + 上架准备
+### M4 (第 4 周) — UI 完善 + 鸿蒙独家护城河 + 上架准备
 
-| Day | 任务 | 交付物 |
-|-----|------|--------|
-| D1 | `pages/TaskDetail.ets` 新增, 首页 TaskRow 加跳转 | 点任务进详情, 看 step-by-step 方案 |
-| D2 | step 勾选交互 (Checkbox → 写库 todo_step.done) | 详情页勾选 step, 重进状态保留 |
-| D3 | 任务历史页 (按 list 分组, 显示原始 ASR 文本) | 历史 tab 能看到每次录音的原文 + 解析结果 |
-| D4 | 语音指令快捷操作 ("删除已完成" / "把 X 标完成" 二次语音) | 详情页长按任务 → 语音 "完成这个" → 自动 toggle |
-| D5 | 性能优化 + 隐私政策文案 + 上架准备 (签名/图标/截图) | 真机签名 APK 出包, 准备提交华为应用市场 |
+> **2026-07-06 更新**: 受 Tonota 启发, M4 从 5 天扩到 **9 天** (1 周 + 2 天), 加入 3 个 Tonota + 1 个商业决策.
 
-**验收**: 老板录 5 段不同类型语音 (单任务/多任务/有时间/无时间/带优先级), 端到端体验流畅, 可上架.
+| Day | 任务 | 启发来源 | 交付物 |
+|-----|------|----------|--------|
+| D1 | `pages/TaskDetail.ets` 新增, 首页 TaskRow 加跳转 | - | 点任务进详情, 看 step-by-step 方案 |
+| D2 | step 勾选交互 (Checkbox → 写库 todo_step.done) | - | 详情页勾选 step, 重进状态保留 |
+| D3 | 任务历史页 (按 list 分组, 显示原始 ASR 文本) | - | 历史 tab 能看到每次录音的原文 + 解析结果 |
+| **D4** | **导出 PDF 周报 + JSON 全库备份** | **Tonota v1.6 导出**.txt+.m4a | 用户选目录导出, 一键发微信/邮件 |
+| D5 | 语音指令快捷操作 ("完成这个" 二次语音) | - | 详情页长按任务 → 语音 toggle 完成态 |
+| **D6** | **鸿蒙服务卡片 (Service Widget, 鸿蒙独家)** | **Tonota 锁屏按钮 + iOS Control Center, 鸿蒙独家升级** | 桌面 4x2 卡片, 一键语音加 todo, 老板最强护城河 |
+| **D7** | **鸿蒙原子化服务 (Atomic Service, 鸿蒙独家)** | 同上, 长按 icon 菜单 | 长按 SmartTask icon → "语音加 todo" / "今日任务" / "搜任务" 三快捷 |
+| **D8** | **隐私 3 模式切换** (云端 / 混合 / 纯端侧) | Tonota 100% 端侧极端派 + FluidVoice 灵活派 | 设置页 AI 处理模式, 默认云端 |
+| D9 | 性能优化 + 隐私政策文案 + 上架准备 (签名/图标/截图) | - | 真机签名 APK 出包, 准备提交华为应用市场 |
+
+**验收**: 老板录 5 段不同类型语音 (单任务/多任务/有时间/无时间/带优先级), 端到端体验流畅, **桌面卡片可一键添加 todo**, **关闭云端走端侧仍然正常**, 可上架.
 
 ---
 
